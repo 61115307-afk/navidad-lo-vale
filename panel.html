@@ -11,6 +11,7 @@
 <header><h1>📋 Mis pedidos</h1><p>Navidad lo Vale</p></header>
 <div class="aviso" id="demo" hidden>Modo prueba: sin contraseña y solo con datos de este navegador.</div>
 <main>
+<div style="text-align:center"><button type="button" id="instalar">📲 Instalar app</button><p id="ayuda" role="status"></p></div>
 <form id="login" class="tarjeta" hidden>
   <label>Correo<input name="correo" type="email" required></label>
   <label>Contraseña<input name="clave" type="password" required></label>
@@ -24,6 +25,18 @@
 </div>
 </main>
 <footer><a href="./">Ver la tienda</a></footer>
+<script>
+// Va aparte y primero para no perder el evento de instalación del navegador
+let invitacion;
+const boton = document.getElementById("instalar"), ayuda = document.getElementById("ayuda");
+if (matchMedia("(display-mode: standalone)").matches) boton.hidden = true;
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); invitacion = e; ayuda.textContent = ""; });
+addEventListener("appinstalled", () => { boton.hidden = true; ayuda.textContent = "✅ App instalada. Busca \"Pedidos NV\" en tu celular."; });
+boton.onclick = async () => {
+  if (!invitacion) return ayuda.textContent = "En Chrome toca el menú ⋮ y elige \"Instalar app\" o \"Agregar a pantalla principal\". Si ya la instalaste, busca \"Pedidos NV\".";
+  invitacion.prompt(); await invitacion.userChoice; invitacion = null;
+};
+</script>
 <script type="module">
 import * as D from "./datos.js";
 const { DEMO, ESTADOS, soles, esc } = D;
