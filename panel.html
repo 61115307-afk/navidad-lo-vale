@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><meta name="theme-color" content="#7d1128">
+<title>Panel · Navidad lo Vale</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icono-192.png">
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+<header><h1>📋 Mis pedidos</h1><p>Navidad lo Vale</p></header>
+<div class="aviso" id="demo" hidden>Modo prueba: sin contraseña y solo con datos de este navegador.</div>
+<main>
+<form id="login" class="tarjeta" hidden>
+  <label>Correo<input name="correo" type="email" required></label>
+  <label>Contraseña<input name="clave" type="password" required></label>
+  <button>Entrar</button>
+</form>
+<p id="msg" role="status"></p>
+<div id="panel" hidden>
+  <nav><button id="vPed">Pedidos</button><button id="vProd" class="gris">Productos</button><button id="avisos" class="gris">🔔 Activar avisos</button><button id="salir" class="rojo">Salir</button></nav>
+  <section id="secPed"><h2 id="resumen">Pedidos</h2><div id="pedidos"></div></section>
+  <section id="secProd" hidden><h2>Productos</h2><div id="productos"></div><button id="nuevo">+ Nuevo producto</button><button id="iniciales" class="gris" hidden>Cargar productos de ejemplo</button></section>
+</div>
+</main>
+<footer><a href="./">Ver la tienda</a></footer>
+<script type="module">
+import * as D from "./datos.js";
+const { DEMO, ESTADOS, soles, esc } = D;
+const $ = s => document.querySelector(s);
+const decir = t => $("#msg").textContent = t;
+const fallo = e => { console.error(e); decir("Error: " + (e.message || e)); };
+const intentar = async fn => { try { await fn(); } catch (e) { fallo(e); } };
+let registro, conocidos, productos = [], iniciado = false;
+if ("serviceWorker" in navigator) registro = navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready);
+$("#demo").hidden = !DEMO; $("#salir").hidden = DEMO;
+
+$("#login").onsubmit = e => { e.preventDefault(); const f = e.target; D.entrar(f.correo.value, f.clave.value).then(() => decir("")).catch(() => decir("Correo o contraseña incorrectos.")); };
+$("#salir").onclick = () => D.salir();
+$("#avisos").onclick = () => intentar(async () => decir(await D.activarAvisos(await registro)));
+const ver = p => { $("#secPed").hidden = !p; $("#secProd").hidden = p; $("#vPed").className = p ? "" : "gris"; $("#vProd").className = p ? "gris" : ""; };
+$("#vPed").onclick = () => ver(true); $("#vProd").onclick = () => ver(false);
+
+function pintarPedidos(l) {
+  const nuevos = conocidos ? l.filter(p => !conocidos.has(p.id)) : [];
+  conocidos = new Set(l.map(p => p.id));
+  if (nuevos.length) {
+    decir("🔔 Nuevo pedido de " + nuevos[0].nombre);
+    // Con Worker configurado, el aviso lo envía el servidor.
+    if (DEMO && window.Notification?.permission === "granted") registro?.then(r => r.showNotification("Nuevo pedido", {body: nuevos[0].nombre, icon: "icono-192.png"}));
+  }
+  $("#resumen").textContent = `Pedidos (${l.filter(p => p.estado === "Pendiente").length} pendientes)`;
+  $("#pedidos").innerHTML = l.map(p => {
+    let n = String(p.celular).replace(/\D/g, ""); if (n.length === 9) n = "51" + n;
+    return `<form class="tarjeta" data-id="${esc(p.id)}">
+    <div class="fila"><b>${esc(p.estado)}</b><small>${new Date(p.creado).toLocaleString("es-PE")}</small></div>
+    <ul style="padding-left:20px">${(p.items||[]).map(i => `<li>${esc(i.cantidad)} × ${esc(i.nombre)} (${soles(i.precio)})</li>`).join("")}</ul>
+    <label>Cliente<input name="nombre" value="${esc(p.nombre)}"></label>
+    <label>Celular<input name="celular" value="${esc(p.celular)}"></label>
+    <label>Dirección<input name="direccion" value="${esc(p.direccion)}"></label>
+    <label>Detalle del pedido<textarea name="detalle">${esc(p.detalle)}</textarea></label>
+    <label>Total (S/)<input name="total" type="number" step="0.01" min="0" value="${esc(p.total)}"></label>
+    <label>Estado del envío<select name="estado">${ESTADOS.map(s => `<option ${s===p.estado?"selected":""}>${s}</option>`).join("")}</select></label>
+    <button>Guardar</button><a class="boton" target="_blank" rel="noopener" href="https://wa.me/${n}?text=${encodeURIComponent("Hola "+p.nombre+", te escribimos de Navidad lo Vale sobre tu pedido.")}">WhatsApp</a><button type="button" class="rojo" data-borrar>Eliminar</button></form>`;
+  }).join("") || "<p>Aún no hay pedidos.</p>";
+}
+$("#pedidos").addEventListener("submit", e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); d.total = Number(d.total); intentar(async () => { await D.editarPedido(e.target.dataset.id, d); decir("✅ Pedido guardado"); }); });
+$("#pedidos").addEventListener("click", e => { if (e.target.matches("[data-borrar]") && confirm("¿Eliminar este pedido?")) intentar(() => D.borrarPedido(e.target.closest("form").dataset.id)); });
+
+const fichaProducto = p => `<form class="tarjeta" data-id="${esc(p.id)}"><label>Icono<input name="emoji" value="${esc(p.emoji)}" maxlength="8"></label><label>Nombre<input name="nombre" required value="${esc(p.nombre)}"></label><label>Precio (S/)<input name="precio" type="number" min="0" step="0.01" required value="${esc(p.precio)}"></label><button>Guardar</button><button type="button" class="rojo" data-borrar>Eliminar</button></form>`;
+function pintarProductos(l) { productos = l; $("#productos").innerHTML = l.map(fichaProducto).join(""); $("#iniciales").hidden = l.length > 0; }
+$("#nuevo").onclick = () => $("#productos").insertAdjacentHTML("beforeend", fichaProducto({id: crypto.randomUUID(), emoji:"🎁", nombre:"", precio:0}));
+$("#iniciales").onclick = () => intentar(D.cargarIniciales);
+$("#productos").addEventListener("submit", e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); intentar(async () => { await D.guardarProducto({...d, precio: Number(d.precio), id: e.target.dataset.id}); decir("✅ Producto guardado"); }); });
+$("#productos").addEventListener("click", e => { if (!e.target.matches("[data-borrar]") || !confirm("¿Eliminar este producto?")) return; const f = e.target.closest("form"); productos.some(p => p.id === f.dataset.id) ? intentar(() => D.borrarProducto(f.dataset.id)) : f.remove(); });
+D.sesion(ok => {
+  $("#login").hidden = ok; $("#panel").hidden = !ok;
+  if (ok && !iniciado) { iniciado = true; D.verPedidos(pintarPedidos, fallo); D.verProductos(pintarProductos, fallo); }
+}).catch(fallo);
+</script>
+</body>
+</html>

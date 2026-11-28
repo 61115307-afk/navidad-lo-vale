@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Navidad lo Vale</title><link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+<header><h1>🎄 Navidad lo Vale</h1><p>Todo para celebrar en casa</p></header>
+<div class="aviso" id="demo" hidden>Página de prueba: productos y precios ficticios. Los pedidos solo se guardan en este navegador.</div>
+<main>
+<h2>Nuestros productos y servicios</h2>
+<div class="rejilla" id="productos">Cargando…</div>
+<form id="form" class="tarjeta" style="margin-top:20px">
+  <h2 style="margin-top:0">Haz tu pedido</h2>
+  <label>Nombre<input name="nombre" required maxlength="80" autocomplete="name"></label>
+  <label>Celular<input name="celular" type="tel" required pattern="[0-9+ ]{9,15}" maxlength="15" autocomplete="tel"></label>
+  <label>Dirección de entrega<input name="direccion" required maxlength="200" autocomplete="street-address"></label>
+  <label>¿Qué necesitas? (consulta o detalle)<textarea name="detalle" rows="3" maxlength="800"></textarea></label>
+  <p class="total">Total: <span id="total">S/ 0.00</span></p>
+  <button id="enviar">Enviar pedido</button>
+  <p id="estado" role="status"></p>
+</form>
+</main>
+<footer>Navidad lo Vale · <a href="panel.html">Panel del dueño</a></footer>
+<script type="module">
+import { DEMO, soles, esc, verProductos, crearPedido } from "./datos.js";
+const $ = s => document.querySelector(s);
+let lista = [], cant = {};
+$("#demo").hidden = !DEMO;
+const elegidos = () => lista.filter(p => cant[p.id] > 0).map(p => ({nombre:p.nombre, precio:p.precio, cantidad:cant[p.id]}));
+const total = () => elegidos().reduce((s,i) => s + i.precio * i.cantidad, 0);
+const pintarTotal = () => $("#total").textContent = soles(total());
+verProductos(l => {
+  lista = l;
+  $("#productos").innerHTML = l.map(p => `<div class="tarjeta"><span class="emoji">${esc(p.emoji)}</span><b>${esc(p.nombre)}</b><span class="precio">${soles(p.precio)}</span><input type="number" min="0" max="99" inputmode="numeric" data-id="${esc(p.id)}" value="${cant[p.id]||0}" aria-label="Cantidad de ${esc(p.nombre)}"></div>`).join("") || "Pronto habrá productos.";
+  pintarTotal();
+}, () => $("#productos").textContent = "No se pudieron cargar los productos.");
+$("#productos").addEventListener("input", e => { cant[e.target.dataset.id] = Math.min(99, Math.max(0, parseInt(e.target.value)||0)); pintarTotal(); });
+$("#form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const d = Object.fromEntries(new FormData(e.target));
+  if (!elegidos().length && !d.detalle.trim()) return $("#estado").textContent = "Elige un producto o escribe tu consulta.";
+  $("#enviar").disabled = true; $("#estado").textContent = "Enviando…";
+  try {
+    await crearPedido({...d, items: elegidos(), total: total()});
+    e.target.reset(); cant = {}; document.querySelectorAll("#productos input").forEach(i => i.value = 0); pintarTotal();
+    $("#estado").textContent = "✅ ¡Pedido enviado! Te contactaremos pronto.";
+  } catch (err) { console.error(err); $("#estado").textContent = "No se pudo enviar. Inténtalo otra vez."; }
+  $("#enviar").disabled = false;
+});
+</script>
+</body>
+</html>
