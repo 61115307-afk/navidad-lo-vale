@@ -1,8 +1,8 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Reemplaza TU_UID por el UID de tu usuario (Authentication > Users)
-    function dueno() { return request.auth != null && request.auth.uid == "TU_UID"; }
+    // Solo este usuario del panel puede ver y editar pedidos
+    function dueno() { return request.auth != null && request.auth.uid == "ggkAbpw7KndOjOLtf0DT7GuPj9G2"; }
     function texto(v, max) { return v is string && v.size() <= max; }
 
     match /productos/{id} {
